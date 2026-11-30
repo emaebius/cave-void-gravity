@@ -1,6 +1,6 @@
 # Cave Void Gravity Modeler
 
-**Live app:** https://YOUR-GITHUB-USERNAME.github.io/cave-void-gravity/
+**Live app:** https://emaebius.github.io/cave-void-gravity/
 **Course:** GPGN 436/536 Geophysical Computing, Colorado School of Mines, Fall 2026
 **Author:** Erica (Acire) Maebius
 
