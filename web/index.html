@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cave Void Gravity Modeler</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Plotly draws all the figures -->
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Cave Void Gravity Modeler</h1>
+      <p class="sub">2D finite-difference solution of Poisson's equation for the gravity anomaly of cave passages · GPGN 436/536</p>
+    </div>
+    <span id="status" class="status loading">Starting...</span>
+  </header>
+
+  <main>
+    <!-- Left column: controls (matches the paper sketch) -->
+    <aside class="controls">
+      <section>
+        <h2>Rock and fill</h2>
+        <label>Rock density <b><span id="rho_rock_val"></span> kg/m³</b>
+          <input id="rho_rock" type="range" min="2000" max="3000" step="10" value="2700"></label>
+        <label>Cave fill
+          <select id="fill">
+            <option value="air">Air (0 kg/m³)</option>
+            <option value="water">Water (1000 kg/m³)</option>
+            <option value="sediment">Loose sediment (1900 kg/m³)</option>
+          </select></label>
+      </section>
+
+      <section>
+        <h2>Caves</h2>
+        <div class="row">
+          <select id="cave_select"></select>
+        </div>
+        <div class="row buttons">
+          <button id="add_circle">+ Circle</button>
+          <button id="draw_poly">✎ Draw polygon</button>
+          <button id="delete_cave">Delete</button>
+        </div>
+        <p id="draw_hint" class="hint hidden">Click points on the cross-section, then press <b>Finish polygon</b>. Esc cancels.</p>
+        <label>Horizontal position <b><span id="cave_x_val"></span> m</b>
+          <input id="cave_x" type="range" min="-150" max="150" step="1" value="0"></label>
+        <label>Depth to center <b><span id="cave_z_val"></span> m</b>
+          <input id="cave_z" type="range" min="3" max="150" step="1" value="30"></label>
+        <label id="cave_r_label">Size of void (radius) <b><span id="cave_r_val"></span> m</b>
+          <input id="cave_r" type="range" min="1" max="30" step="0.5" value="8"></label>
+      </section>
+
+      <section>
+        <h2>Survey</h2>
+        <label>Station spacing <b><span id="station_spacing_val"></span> m</b>
+          <input id="station_spacing" type="range" min="2" max="50" step="1" value="10"></label>
+        <label>Profile length <b><span id="profile_length_val"></span> m</b>
+          <input id="profile_length" type="range" min="100" max="800" step="20" value="400"></label>
+        <label>Gravimeter noise σ <b><span id="noise_ugal_val"></span> µGal</b>
+          <input id="noise_ugal" type="range" min="0" max="30" step="0.5" value="5"></label>
+      </section>
+
+      <section>
+        <h2>Topography</h2>
+        <label>Surface
+          <select id="topo_type">
+            <option value="flat">Flat</option>
+            <option value="hill">Hill</option>
+            <option value="valley">Valley</option>
+          </select></label>
+        <label>Relief <b><span id="topo_height_val"></span> m</b>
+          <input id="topo_height" type="range" min="1" max="50" step="1" value="15"></label>
+        <label>Width <b><span id="topo_width_val"></span> m</b>
+          <input id="topo_width" type="range" min="20" max="250" step="5" value="80"></label>
+      </section>
+
+      <section>
+        <h2>Numerics</h2>
+        <label>Grid size Δx = Δz
+          <select id="dx">
+            <option value="1">1 m (fine, slower)</option>
+            <option value="2" selected>2 m</option>
+            <option value="4">4 m</option>
+            <option value="5">5 m (coarse, fast)</option>
+          </select></label>
+        <label>Boundary condition
+          <select id="bc">
+            <option value="free" selected>Free-space (Green's function on edges)</option>
+            <option value="monopole">Monopole (single line mass)</option>
+            <option value="zero">Zero potential (biased, for comparison)</option>
+          </select></label>
+        <label>Cross-section shows
+          <select id="field_view">
+            <option value="density">Density contrast Δρ</option>
+            <option value="gz_void">g_z field from caves only</option>
+            <option value="gz_total">g_z field from caves + terrain</option>
+          </select></label>
+      </section>
+
+      <section>
+        <label class="check"><input id="invert" type="checkbox"> Inversion: fit one equivalent cylinder</label>
+        <label class="check"><input id="auto_run" type="checkbox" checked> Re-run automatically</label>
+        <button id="run" class="primary">Run simulation</button>
+      </section>
+    </aside>
+
+    <!-- Right column: results -->
+    <div class="results">
+      <div id="summary" class="summary"></div>
+      <div id="model_plot" class="plot"></div>
+      <div id="profile_plot" class="plot"></div>
+      <div class="two">
+        <div id="detect_plot" class="plot"></div>
+        <div id="misfit_plot" class="plot"></div>
+      </div>
+
+      <details class="about">
+        <summary>What is being solved?</summary>
+        <p>A cave passage is missing mass, so gravity above it is slightly lower than
+          over solid rock. The app treats each passage as infinitely long perpendicular
+          to the profile (2D) and solves Poisson's equation for the gravitational potential φ:</p>
+        <p class="eq">∂²φ/∂x² + ∂²φ/∂z² = 4πG Δρ(x, z),  g_z = −∂φ/∂z</p>
+        <p>The Laplacian is discretized with the 5-point finite-difference stencil on a
+          grid with Δx = Δz. The edge of the grid uses Dirichlet values of φ from the 2D
+          free-space Green's function (2G Δρ ΔxΔz ln r summed over cells), and the sparse
+          linear system is solved directly by LU factorization. g_z comes from a centered
+          difference in depth, interpolated bilinearly to stations on the ground surface.
+          Depth z is positive down. 1 µGal = 10⁻⁸ m/s².</p>
+        <p>Topography is modeled as extra (hill) or missing (valley) rock relative to a flat
+          datum at z = 0, which is why the terrain signal can swamp the cave signal. The
+          "terrain-corrected" data subtract the modeled terrain effect exactly, leaving
+          the cave anomaly plus noise. A target is flagged detectable when its peak
+          anomaly is at least 3σ.</p>
+        <p>The inversion assumes the density contrast is known and grid-searches the
+          depth and position of a single horizontal cylinder; the best radius at each
+          grid point comes from a one-parameter linear least-squares fit.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="versions"></footer>
+  <script src="app.js"></script>
+</body>
+</html>
